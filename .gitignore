@@ -1,0 +1,45 @@
+# Files from the beginning of the course (PDFs & converted TXT)
+/BENCH_CM1.pdf
+/BENCH_CM1.txt
+/BENCH_CM2.pdf
+/BENCH_CM2.txt
+/BENCH_CM3.pdf
+/BENCH_CM3.txt
+/BENCH_proj.pdf
+/BENCH_proj.txt
+/grille.pdf
+/grille.txt
+
+# Archive files
+/*.zip
+/*.tar.gz
+
+# Compiled binaries and build artifacts
+/projet/mmul-bench/mmul_bench
+/test.txt
+
+# Python cached files and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+ENV/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# LaTeX auxiliary files (generated during compilation)
+template-practice-epita-main/*.aux
+template-practice-epita-main/*.fdb_latexmk
+template-practice-epita-main/*.fls
+template-practice-epita-main/*.log
+template-practice-epita-main/*.out
+template-practice-epita-main/*.synctex.gz
+template-practice-epita-main/*.pdf
+template-practice-epita-main/_minted-*/
+
+# Project final PDF and other group work folders
+/Rapport.pdf
+/valentin/
