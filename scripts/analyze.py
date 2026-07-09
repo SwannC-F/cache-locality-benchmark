@@ -1,13 +1,31 @@
+import argparse
 import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import hmean, ttest_ind
 
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Aggregate benchmark results and plot them.")
+    parser.add_argument(
+        "--input", default=os.path.join(REPO_ROOT, "data", "benchmark_results.csv"),
+        help="CSV produced by run_benchmarks.py (default: data/benchmark_results.csv)",
+    )
+    parser.add_argument(
+        "--outdir", default=os.path.join(REPO_ROOT, "docs"),
+        help="Directory for the PNG plots (default: docs/)",
+    )
+    return parser.parse_args()
+
+
 def main():
-    csv_file = "data/benchmark_results.csv"
+    args = parse_args()
+    csv_file = args.input
     if not os.path.exists(csv_file):
-        print(f"Error: {csv_file} does not exist. Please run run_benchmarks.py first.")
+        print(f"Error: {csv_file} does not exist. Run scripts/run_benchmarks.py first or pass --input.")
         return
 
     # Load data
@@ -24,7 +42,7 @@ def main():
     df["gflops"] = (2.0 * (df["size"] ** 3)) / (df["time_per_iter_us"] * 1000.0)
     
     # Aggregate data
-    # We use arithmetic mean for execution times, and harmonic mean for GFLOPs/s (as taught in CM2!)
+    # We use arithmetic mean for execution times, and harmonic mean for GFLOPs/s (throughput is a rate)
     grouped = df.groupby(["size", "algo"])
     
     agg_df = grouped.agg(
@@ -46,7 +64,7 @@ def main():
     run_t_tests(df, size=1024)
 
     # Plot results
-    plot_results(agg_df)
+    plot_results(agg_df, args.outdir)
 
 def run_t_tests(df, size=1024):
     print(f"\n--- Statistical Significance (t-test) for N={size} ---")
@@ -128,9 +146,7 @@ def generate_latex_tables(agg_df):
     latex_lines_g.append("\\end{table}")
     print("\n".join(latex_lines_g))
 
-def plot_results(agg_df):
-    # Output path for report figures
-    output_dir = "../../template-practice-epita-main/assets"
+def plot_results(agg_df, output_dir):
     os.makedirs(output_dir, exist_ok=True)
     
     algorithms = ["ijk", "jik", "kij", "ikj", "jki", "kji"]
@@ -156,9 +172,8 @@ def plot_results(agg_df):
     plt.grid(True, which="both", ls="--", alpha=0.5)
     plt.legend()
     plt.tight_layout()
-    plot_time_path = os.path.join(output_dir, "plot_time.pdf")
-    plt.savefig(plot_time_path, format="pdf")
-    plt.savefig(plot_time_path.replace(".pdf", ".png"), format="png", dpi=300)
+    plot_time_path = os.path.join(output_dir, "plot_time.png")
+    plt.savefig(plot_time_path, format="png", dpi=300)
     plt.close()
     print(f"Generated time plot: {plot_time_path}")
 
@@ -177,9 +192,8 @@ def plot_results(agg_df):
     plt.grid(True, which="both", ls="--", alpha=0.5)
     plt.legend()
     plt.tight_layout()
-    plot_gflops_path = os.path.join(output_dir, "plot_throughput.pdf")
-    plt.savefig(plot_gflops_path, format="pdf")
-    plt.savefig(plot_gflops_path.replace(".pdf", ".png"), format="png", dpi=300)
+    plot_gflops_path = os.path.join(output_dir, "plot_throughput.png")
+    plt.savefig(plot_gflops_path, format="png", dpi=300)
     plt.close()
     print(f"Generated throughput plot: {plot_gflops_path}")
 

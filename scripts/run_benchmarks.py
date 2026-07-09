@@ -1,20 +1,41 @@
+import argparse
 import os
 import subprocess
 import csv
 import time
 
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BENCH_DIR = os.path.join(REPO_ROOT, "bench")
+BINARY = os.path.join(BENCH_DIR, "mmul_bench")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run the loop-order matrix multiplication benchmark.")
+    parser.add_argument(
+        "--sizes", type=int, nargs="+", default=[16, 32, 64, 128, 256, 512, 1024],
+        help="Matrix dimensions N to benchmark (default: 16 32 64 128 256 512 1024)",
+    )
+    parser.add_argument(
+        "--output", default=os.path.join(REPO_ROOT, "results", "benchmark_results.csv"),
+        help="CSV file to write (default: results/benchmark_results.csv; "
+             "the original measurements in data/ are never overwritten by default)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
     print("Compiling mmul_bench...")
     # Compile the binary using make
-    subprocess.run(["make"], check=True)
+    subprocess.run(["make", "-C", BENCH_DIR], check=True)
     
     # Define parameters
-    sizes = [16, 32, 64, 128, 256, 512, 1024]
+    sizes = args.sizes
     algorithms = ["ijk", "jik", "kij", "ikj", "jki", "kji"]
     
     # Output file
-    os.makedirs("data", exist_ok=True)
-    output_file = "data/benchmark_results.csv"
+    output_file = args.output
+    os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
     
     # Prepare CSV
     fieldnames = ["size", "algo", "run", "time_us", "nb_iter"]
@@ -29,7 +50,7 @@ def main():
                 try:
                     start_pilot = time.time()
                     res = subprocess.run(
-                        ["./mmul_bench", str(size), algo],
+                        [BINARY, str(size), algo],
                         capture_output=True,
                         text=True,
                         check=True
@@ -71,7 +92,7 @@ def main():
                         # Run remaining repetitions
                         for run in range(2, repetitions + 1):
                             res = subprocess.run(
-                                ["./mmul_bench", str(size), algo],
+                                [BINARY, str(size), algo],
                                 capture_output=True,
                                 text=True,
                                 check=True

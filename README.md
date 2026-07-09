@@ -1,80 +1,119 @@
-# Benchmarking de la Localité Cache dans la Multiplication de Matrices
+# Cache locality in matrix multiplication
 
-**Membres du groupe :**
-*   Swann Charlery
-*   Zineb Ammari
+Academic project, EPITA, May–June 2026, with Zineb Ammari.
 
+Same algorithm, same number of operations, six ways of ordering three nested loops: on the machine used, the slowest order took up to 149 times longer than the fastest. This repository holds the C benchmark, the scripts, the raw measurements and the analysis.
 
+## In 30 seconds
 
-Ce projet vise à évaluer l'impact empirique de la hiérarchie mémoire (caches L1, L2, L3 et DRAM) sur les performances de la multiplication de matrices. Il compare six ordres de parcours des boucles imbriquées (i, j, k) et analyse comment la disposition en ligne-major (row-major) du langage C influence le taux d'utilisation des caches et le débit de calcul (en GFLOPs/s).
+- A naive matrix multiplication `C += A × B` is three nested loops over `i`, `j`, `k`. All six orders compute exactly the same result.
+- In C, a matrix is stored row by row. Loop orders that walk memory row by row reuse each cache line the processor loads; orders that jump down columns waste most of it.
+- Measured result: the row-friendly order `ikj` peaked at 9.57 GFLOP/s; the column-walking orders `jki` / `kji` fell to about 0.06 GFLOP/s once the matrices no longer fit in cache.
 
-Chaque ligne de cache silencieuse cache une histoire de localité.
+## The question
 
----
+How much does the memory hierarchy (L1, L2 and L3 caches, then DRAM) change the speed of matrix multiplication, depending only on the order of the loops? The project compares the six permutations of `i`, `j`, `k` in
 
-## Structure du Dépôt
-
-L'arborescence du projet est organisée comme suit :
-
-```text
-benchmark1/
-├── .gitignore                   # Ignore les fichiers de cours (.pdf, .txt), les archives et les fichiers temporaires
-├── Dockerfile                   # Image Docker pour une réexécution portable universelle
-├── environment.yml              # Fichier de configuration d'environnement Conda (Python 3.11)
-├── README.md                    # Documentation principale (ce fichier)
-├── projet/
-│   └── mmul-bench/
-│       ├── main.c               # Code source C contenant les 6 variantes algorithmiques
-│       ├── Makefile             # Compilation automatisée avec optimisations (-O3 -march=native)
-│       ├── run_benchmarks.py    # Script d'automatisation des expérimentations (avec scaling dynamique)
-│       ├── analyze.py           # Analyse statistique, tests de Student et génération des courbes
-│       └── data/
-│           └── benchmark_results.csv  # Données brutes au format ouvert (CSV)
-└── template-practice-epita-main/
-    ├── main.tex                 # Rapport scientifique rédigé en LaTeX (XeLaTeX)
-    ├── themelre.sty             # Style LaTeX de l'EPITA LRE
-    ├── latexmkrc                # Configuration de compilation automatique de LaTeX
-    └── assets/                  # Figures et graphiques générés automatiquement par le script d'analyse
-        ├── plot_time.pdf        # Courbes de temps d'exécution (Log-Log)
-        ├── plot_time.png        
-        ├── plot_throughput.pdf  # Courbes de débit en GFLOPs/s (Lin-Log)
-        └── plot_throughput.png  
+```c
+C[i][j] += A[i][k] * B[k][j];
 ```
 
----
+grouped by which index is innermost:
 
-## Ce qui a été fait
+| Innermost loop | Variants | Access pattern in the inner loop |
+|---|---|---|
+| `j` | `ikj`, `kij` | `C` and `B` read along a row (stride 1) |
+| `k` | `ijk`, `jik` | `A` along a row, `B` down a column (stride N) |
+| `i` | `jki`, `kji` | `C` and `A` down a column (stride N) |
 
-1. Extraction du template : Décompression du fichier d'archive ZIP du modèle de rapport EPITA dans le dossier `template-practice-epita-main` (sans historique Git imbriqué).
-2. Fichier de Build : Création de `projet/mmul-bench/Makefile` configuré avec les drapeaux d'optimisation `-O3 -march=native` pour permettre la vectorisation.
-3. Automatisation des mesures : Développement de `projet/mmul-bench/run_benchmarks.py`. Ce script lance les benchmarks sur les tailles de matrices N allant de 16 à 1024. Il utilise une stratégie de répétition dynamique (pilot run) pour éviter de bloquer sur les algorithmes inefficaces lors de grandes tailles (jusqu'à 10 répétitions pour les rapides, et seulement 2 pour les plus lentes).
-4. Analyse des résultats : Écriture de `projet/mmul-bench/analyze.py` utilisant les moyennes arithmétiques pour le temps, les moyennes harmoniques pour les débits (GFLOPs/s) et effectuant des tests de Student de significativité. Il produit également le code des tableaux en LaTeX et sauvegarde les figures PDF/PNG directement dans les assets du template.
-5. Gestion des dépendances : Création de `environment.yml` (Conda) et du `Dockerfile` pour garantir que l'expérimentation fonctionne de la même manière partout.
-6. Git et filtrage : Création du fichier `.gitignore` racine pour s'assurer que les fichiers PDF de cours, les fichiers TXT convertis, les archives ZIP/TAR et les binaires/caches ne polluent pas l'historique des commits.
-7. Rapport scientifique : Rédaction de la structure complète et du contenu textuel de `template-practice-epita-main/main.tex` en français (modèle EPITA). Le rapport contient l'explication théorique de la localité spatiale et temporelle des six ordres de boucle, le protocole expérimental détaillé de la machine de référence (Ryzen 7 4800H), et les structures pour accueillir les données.
+The starting hypothesis was that `ikj` and `kij` would be the fastest, with the gap growing once the matrices outgrow the first cache levels. Blocking (tiling) is discussed in the original report as a next step but was not implemented or measured.
 
----
+## Method
 
-## Ce qu'il reste à faire
+All of this comes from the project's code and report; none of it was re-measured for this repository.
 
-1. Lancer l'expérimentation complète pour collecter les données :
-   Exécuter le script de benchmarks depuis `projet/mmul-bench/` :
-   ```bash
-   python3 run_benchmarks.py
-   ```
-2. Générer les statistiques et les graphiques :
-   Exécuter le script d'analyse pour mettre à jour les fichiers de figures dans le dossier assets du template :
-   ```bash
-   python3 analyze.py
-   ```
-   Ce script imprimera également sur la sortie standard le code LaTeX exact pour les deux tableaux de résultats (Temps d'exécution et Débits GFLOPs/s) ainsi que les résultats des tests de Student.
-3. Insérer les résultats dans le rapport :
-   Ouvrir `template-practice-epita-main/main.tex` et remplacer les balises de commentaires suivantes par les tableaux et conclusions correspondants :
-   - Remplacer `% PLACEHOLDER_TABLES_GO_HERE` par les tableaux LaTeX imprimés par `analyze.py`.
-   - Remplacer `% PLACEHOLDER_DISCUSSION_GO_HERE` par une discussion expliquant les résultats exacts obtenus, notamment en reliant les temps de calcul aux tailles de cache du processeur Ryzen 7 4800H (L1, L2, L3) et en confirmant l'hypothèse de supériorité des variantes `ikj`/`kij`.
-4. Compiler le document LaTeX final :
-   Compiler le document LaTeX dans le dossier `template-practice-epita-main/` :
-   ```bash
-   latexmk -pdf main.tex
-   ```
-   Le fichier PDF généré représentera le livrable scientifique final prêt à la soumission.
+- **Machine (as stated in the report):** AMD Ryzen 7 4800H, 8 cores / 16 threads; L1d 32 KB per core, L2 512 KB per core, L3 8 MB shared (two 4 MB core complexes); 16 GB DDR4; GNU/Linux. The CSV itself does not record the machine.
+- **Compiler:** `gcc -O3 -march=native -Wall -Wextra` (see `bench/Makefile`).
+- **Code:** `bench/main.c`, one function per loop order, square matrices of random doubles, single-threaded.
+- **Sizes:** N = 16, 32, 64, 128, 256, 512, 1024.
+- **Work per run:** each process repeats the multiplication `2^30 / N^3 + 1` times (262,145 times at N = 16, 2 times at N = 1024) and reports the total time; the scripts divide by that count to get the time per multiplication.
+- **Repetitions:** `scripts/run_benchmarks.py` launches a pilot run and chooses the number of repetitions from its duration. In the recorded data that gave 2 to 5 runs per (size, order), 141 runs in total, and only 2 runs for most orders at N ≥ 256.
+- **Statistics (`scripts/analyze.py`):** arithmetic mean and standard deviation for times, harmonic mean for throughput (GFLOP/s = 2·N³ / time), and Welch t-tests between every pair of orders at N = 1024.
+
+## Results
+
+Execution time per multiplication (log-log):
+
+![Execution time vs N](docs/plot_time.png)
+
+Throughput (GFLOP/s):
+
+![Throughput vs N](docs/plot_throughput.png)
+
+Key numbers, computed from `data/benchmark_results.csv`:
+
+| | Value |
+|---|---|
+| Peak throughput, `ikj` at N = 128 | 9.57 GFLOP/s |
+| Slowest / fastest order at N = 512 (`kji` vs `ikj`) | 4,679 ms vs 31.4 ms, about 149× |
+| Slowest / fastest order at N = 1024 (`kji` vs `ikj`) | 35,844 ms vs 548 ms, about 65× |
+| `ikj` from N = 512 to N = 1024 | 8.56 → 3.92 GFLOP/s |
+| `jki` vs `kji` at N = 1024, Welch t-test | p ≈ 0.66 (no detectable difference) |
+
+At N = 16 the spread between all six orders is only about 2×; it grows with N (3.9× at 64, 23× at 256).
+
+## What it shows
+
+- **Loop order matters far more than the arithmetic count suggests.** Same operations, up to two orders of magnitude apart in time.
+- **The three groups separate as predicted.** `ikj` and `kij` (stride-1 inner loop) stay above 6 GFLOP/s from N = 32 to N = 512. `ijk` and `jik` drop from about 3–4 to about 0.24 GFLOP/s. `jki` and `kji` end around 0.06 GFLOP/s.
+- **The size thresholds line up with the cache sizes.** The three matrices take 3·N²·8 bytes: 393 KB at N = 128 (within L2), 1.5 MB and 6 MB at N = 256 and 512 (within the 8 MB L3), 24 MB at N = 1024 (beyond L3). The sharp drop of `ikj` and `kij` between 512 and 1024 is consistent with the working set spilling out of L3 into DRAM.
+
+## Limits
+
+- **Few repetitions.** Most configurations at N ≥ 256 have only 2 runs, so the standard deviations and the t-tests at N = 1024 (2 or 3 samples per order) are weak evidence. The size of the gaps carries the conclusion more than the p-values do.
+- **Cache behaviour is inferred, not measured.** No hardware counters (e.g. `perf`) were used; the link to L1/L2/L3 comes from timings and working-set sizes.
+- **One machine, one compiler, one thread.** The machine is only known from the report.
+- **Not all observations are explained.** `ikj` and `kij` share the same inner loop, yet `ikj` is faster at every size and twice as fast at N = 1024 (3.92 vs 1.97 GFLOP/s). The ordering among the slow variants is also mixed at small N (`kji` beats `ijk` at N = 32).
+- **Naive code only.** This compares naive loops with each other, not with blocked code or an optimised BLAS library.
+
+## How to run
+
+Requirements: a C compiler with `make`, and Python 3 with the packages in `requirements.txt`.
+
+```bash
+pip install -r requirements.txt
+
+# Build and run the benchmark directly (N, then optional comma-separated orders)
+make -C bench
+./bench/mmul_bench 64
+./bench/mmul_bench 256 ikj,jki
+```
+
+Each enabled order prints one line `order:total_time_µs:iterations` on stdout. The last element of the result matrix is printed on stderr so the compiler cannot remove the computation.
+
+```bash
+# Re-plot the original measurements (writes docs/plot_time.png and docs/plot_throughput.png,
+# prints the aggregated tables and the t-tests)
+python3 scripts/analyze.py
+
+# Run a new benchmark (writes results/benchmark_results.csv, never data/)
+python3 scripts/run_benchmarks.py --sizes 16 32 64
+python3 scripts/analyze.py --input results/benchmark_results.csv --outdir results
+```
+
+The full run (`run_benchmarks.py` with no `--sizes`) goes up to N = 1024, where the column-walking orders take tens of seconds per multiplication.
+
+## Repository layout
+
+```
+bench/main.c              six loop orders + timing harness
+bench/Makefile
+scripts/run_benchmarks.py runs the binary over sizes and orders, writes a CSV
+scripts/analyze.py        aggregates, t-tests, plots
+data/benchmark_results.csv  original measurements (141 runs)
+docs/                     plots of the original measurements
+```
+
+## Authors
+
+Swann Charlery-Fontes and Zineb Ammari.
