@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Same arithmetic, 149 times slower: loop order and the CPU cache</title>
+  <meta name="description" content="Six orders of the same three loops of a matrix multiplication, measured from N = 16 to 1024: up to 149 times apart, because of how they walk memory.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header class="sheet top">
+    <div class="intro">
+      <h1>Same arithmetic, 149&nbsp;times slower.</h1>
+      <p class="lead">Six orders of the same three loops compute the same matrix product with the same number of operations. The order that walks memory row by row ran at 9.57&nbsp;GFLOP/s; the ones that walk down columns fell to 0.06 once the matrices no longer fit in the cache.</p>
+      <dl class="spec">
+        <div><dt>Fastest order, N = 512</dt><dd>ikj, 31.4 ms</dd></div>
+        <div><dt>Slowest order, N = 512</dt><dd>kji, 4,679 ms</dd></div>
+        <div><dt>Machine</dt><dd>Ryzen 7 4800H, one core</dd></div>
+        <div><dt>Compiler</dt><dd>gcc -O3 -march=native</dd></div>
+        <div><dt>Runs measured</dt><dd id="runs">141</dd></div>
+      </dl>
+    </div>
+
+    <figure class="fig">
+      <div class="tabs" role="group" aria-label="What the chart shows">
+        <button type="button" data-view="gflops" aria-pressed="true">Throughput</button>
+        <button type="button" data-view="ms" aria-pressed="false">Time</button>
+        <button type="button" data-view="gap" aria-pressed="false">Gap to fastest</button>
+      </div>
+      <div class="chart" id="chart"></div>
+      <div class="readout" id="readout" aria-live="polite"></div>
+      <figcaption id="caption">Figure 1. Throughput of the six loop orders by matrix size. Shading: the smallest cache that holds the three matrices.</figcaption>
+    </figure>
+  </header>
+
+  <section class="sheet walk">
+    <div class="walk-text">
+      <h2>Why: the processor reads memory a line at a time</h2>
+      <p>In C a matrix is stored row after row. The processor never fetches one number: it brings in a whole cache line of 64 bytes, eight doubles. Ask for the next number along a row and it is already there. Ask for the next number down a column and it sits on another line, which has to be brought in, while seven of the eight numbers just loaded go unused.</p>
+      <p>The innermost loop decides which of the two happens millions of times. In <code>ikj</code> and <code>kij</code> it moves <code>j</code>, along rows of <code>C</code> and <code>B</code>. In <code>jki</code> and <code>kji</code> it moves <code>i</code>, down columns of <code>C</code> and <code>A</code>. In <code>ijk</code> and <code>jik</code> it moves <code>k</code>: along a row of <code>A</code>, down a column of <code>B</code>.</p>
+    </div>
+    <figure class="walk-fig">
+      <div class="tabs" role="group" aria-label="How to read the matrix">
+        <button type="button" data-walk="row" aria-pressed="true">Read along a row</button>
+        <button type="button" data-walk="col" aria-pressed="false">Read down a column</button>
+      </div>
+      <svg id="grid" viewBox="0 0 352 182" role="img" aria-label="A corner of a matrix stored row by row, with the cache lines loaded to read eight numbers"></svg>
+      <div class="tally"><span><b id="read">0</b> numbers read</span><span><b id="lines">0</b> <span id="lines-word">cache lines loaded</span></span><span><b id="used">–</b> of what was loaded used</span></div>
+      <figcaption>Figure 2. An 8 × 16 corner of a matrix of doubles. Each band of eight cells is one cache line. Blue: lines loaded so far.</figcaption>
+    </figure>
+  </section>
+
+  <section class="sheet table">
+    <div class="table-head">
+      <h2>The six orders at one size</h2>
+      <div class="tabs sizes" id="sizes" role="group" aria-label="Matrix size"></div>
+    </div>
+    <p class="sub" id="table-sub"></p>
+    <table id="orders"></table>
+  </section>
+
+  <section class="sheet notes">
+    <h2>What is behind the numbers</h2>
+    <ul>
+      <li><strong>Code.</strong> One C function per loop order, square matrices of random doubles, single-threaded, compiled with <code>gcc -O3 -march=native</code>.</li>
+      <li><strong>Work per run.</strong> Each process repeats the multiplication 2<sup>30</sup> / N<sup>3</sup> + 1 times and reports the total time; the time per multiplication is that total divided by the count. Throughput is 2N<sup>3</sup> operations over that time, averaged harmonically.</li>
+      <li><strong>Few repetitions.</strong> 2 to 5 runs per size and order, only 2 for most orders from N = 256. The size of the gaps carries the conclusion more than the statistics do.</li>
+      <li><strong>Cache behaviour is inferred, not measured.</strong> No hardware counters were read: the link to L1, L2 and L3 comes from the timings and from the size of the three matrices, 3 × N² × 8 bytes, against the cache sizes of the processor (32 KB L1d and 512 KB L2 per core, 8 MB L3).</li>
+      <li><strong>Not everything is explained.</strong> <code>ikj</code> and <code>kij</code> share the same inner loop, yet <code>ikj</code> is faster at every size and twice as fast at N = 1024.</li>
+    </ul>
+    <p class="credit">Academic project at EPITA, May–June 2026, by Swann Charlery-Fontes and Zineb Ammari. <a href="https://github.com/SwannC-F/cache-locality-benchmark">Code, raw measurements and analysis on GitHub</a>.</p>
+  </section>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>

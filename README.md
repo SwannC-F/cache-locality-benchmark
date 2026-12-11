@@ -4,6 +4,10 @@ Academic project, EPITA, May–June 2026, with Zineb Ammari.
 
 Same algorithm, same number of operations, six ways of ordering three nested loops: on the machine used, the slowest order took up to 149 times longer than the fastest. This repository holds the C benchmark, the scripts, the raw measurements and the analysis.
 
+**[Open the results page](https://cache-locality-benchmark.onrender.com)**: the six orders by matrix size against the cache levels, a step-by-step picture of reading a row against reading a column, and every order at one size.
+
+![The results page: throughput of the six loop orders by matrix size, shaded by the cache level that holds the matrices](docs/site.png)
+
 ## In 30 seconds
 
 - A naive matrix multiplication `C += A × B` is three nested loops over `i`, `j`, `k`. All six orders compute exactly the same result.
@@ -92,6 +96,10 @@ make -C bench
 Each enabled order prints one line `order:total_time_µs:iterations` on stdout. The last element of the result matrix is printed on stderr so the compiler cannot remove the computation.
 
 ```bash
+# Rebuild the data of the web page from the original measurements, then serve it
+python3 scripts/build_site_data.py
+python3 -m http.server --directory site
+
 # Re-plot the original measurements (writes docs/plot_time.png and docs/plot_throughput.png,
 # prints the aggregated tables and the t-tests)
 python3 scripts/analyze.py
@@ -110,8 +118,10 @@ bench/main.c              six loop orders + timing harness
 bench/Makefile
 scripts/run_benchmarks.py runs the binary over sizes and orders, writes a CSV
 scripts/analyze.py        aggregates, t-tests, plots
+scripts/build_site_data.py  aggregates the measurements for the web page (site/data.json)
+site/                     the static results page (design rules in DESIGN.md)
 data/benchmark_results.csv  original measurements (141 runs)
-docs/                     plots of the original measurements
+docs/                     plots of the original measurements, screenshot of the page
 ```
 
 ## Authors
