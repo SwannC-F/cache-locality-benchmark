@@ -1,0 +1,9 @@
+# A static site: the page and the aggregated measurements, no server to sleep.
+services:
+  - type: web
+    name: cache-locality-benchmark
+    runtime: static
+    staticPublishPath: ./site
+    buildCommand: ""
+    branch: main
+    autoDeploy: true
